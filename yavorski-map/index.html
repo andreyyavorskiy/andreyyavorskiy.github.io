@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Интерактивная карта туристических мест в Краснодаре</title>
+<style>
+  :root{
+    --bg:#f6f7f9;
+    --card:#ffffff;
+    --ink:#1d1f23;
+    --muted:#6b7280;
+    --blue:#1B5BFF;           /* обычная точка */
+    --blue-strong:#0F2F7F;    /* тёмно-синяя плашка */
+    --accent:#4FC3FF;         /* цвет точки при наведении */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+  }
+
+  .wrap{
+    max-width:1200px; margin:32px auto; padding:24px;
+    background:var(--card); border-radius:20px;
+    box-shadow:0 12px 40px rgba(0,0,0,.06);
+  }
+
+  header h1{
+    margin:0 0 8px; font-size:40px; line-height:1.1; letter-spacing:.2px;
+  }
+  header p{margin:0 0 20px; color:var(--muted); font-size:18px}
+
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap:28px;
+    align-items:start;
+  }
+  @media (max-width:960px){
+    .grid{grid-template-columns:1fr}
+  }
+
+  /* Левая колонка: карта */
+  .map-card{
+    position:relative; width:100%; aspect-ratio:1/1; /* квадрат под 760×760 */
+    border-radius:20px; overflow:hidden; background:#e9eef5;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.06);
+  }
+  .map-card img{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; user-select:none; pointer-events:none;
+    filter: contrast(1.02) saturate(1.02);
+  }
+  .dot{
+    position:absolute; width:16px; height:16px; border-radius:50%;
+    background:var(--blue);
+    border:3px solid #fff;
+    box-shadow:0 4px 16px rgba(0,0,0,.18);
+    transform:translate(-50%,-50%);
+    transition:transform .18s ease, background-color .18s ease, box-shadow .18s ease;
+    cursor:pointer;
+  }
+  .dot:hover,
+  .dot:focus-visible{
+    outline:none;
+    transform:translate(-50%,-50%) scale(1.35);
+    background:var(--accent);
+    box-shadow:0 6px 24px rgba(0,0,0,.22);
+  }
+
+  /* Правая колонка: плашка с названием + слайдер + описание */
+  .panel{
+    display:flex; flex-direction:column; gap:18px;
+  }
+
+  .badge{
+    background:var(--blue-strong); color:#fff; border-radius:16px;
+    padding:18px 22px; font-size:22px; font-weight:700;
+    display:flex; align-items:center; min-height:70px;
+    box-shadow:0 10px 26px rgba(15,47,127,.22);
+  }
+  .badge .hint{opacity:.8; font-weight:500}
+  .badge .name{display:none}
+  .badge.active .hint{display:none}
+  .badge.active .name{display:block}
+
+  /* Слайдер */
+  .slider{
+    position:relative; width:100%; border-radius:16px; overflow:hidden;
+    background:#eef2f7; display:none;
+  }
+  .slider.active{display:block}
+  .slides{display:flex; transition:transform .35s ease}
+  .slide{
+    min-width:100%; height:340px; background:#dbe3ee; display:flex; align-items:center; justify-content:center;
+  }
+  .slide img{width:100%; height:100%; object-fit:cover; display:block}
+  .nav-btn{
+    position:absolute; top:50%; transform:translateY(-50%);
+    width:44px; height:44px; border-radius:50%;
+    border:none; background:#fff; box-shadow:0 6px 18px rgba(0,0,0,.15);
+    cursor:pointer; display:grid; place-items:center; font-size:22px;
+  }
+  .nav-prev{left:12px}
+  .nav-next{right:12px}
+
+  .dots{
+    position:absolute; left:0; right:0; bottom:10px;
+    display:flex; gap:8px; justify-content:center;
+  }
+  .dots button{
+    width:10px; height:10px; border-radius:50%; border:none; background:rgba(255,255,255,.7); cursor:pointer;
+  }
+  .dots button.active{background:#fff}
+
+  .desc{
+    display:none;
+    font-size:16px; color:#2b2f36; background:#f5f7fb;
+    border-radius:14px; padding:14px 16px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.04);
+  }
+  .desc.active{display:block}
+
+  footer{margin-top:18px; color:var(--muted); font-size:13px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Интерактивная карта туристических мест в Краснодаре</h1>
+      <p>Наведите курсор на синюю точку: справа появится название, ниже — фото и описание.</p>
+    </header>
+
+    <section class="grid">
+      
+      <div class="map-card" id="map">
+        
+        <img src="map-760x760.png" alt="Карта" />
+        
+      </div>
+
+      
+      <aside class="panel">
+        <div id="badge" class="badge">
+          <span class="hint">Наведите курсор на кружок, чтобы узнать больше!</span>
+          <span class="name"></span>
+        </div>
+
+        <div id="slider" class="slider" aria-label="Фотогалерея">
+          <div class="slides"></div>
+          <button class="nav-btn nav-prev" type="button" aria-label="Предыдущее фото">‹</button>
+          <button class="nav-btn nav-next" type="button" aria-label="Следующее фото">›</button>
+          <div class="dots"></div>
+        </div>
+
+        <div id="desc" class="desc"></div>
+      </aside>
+    </section>
+
+    <footer>© Учебный проект · интерактивная карта</footer>
+  </div>
+
+<script>
+
+const pois = [
+  { name: "Баскет-холл и другие спорткомплексы", x: 45.24, y: 13.18, photos: ["photos/basket-hall-1.jpeg","photos/basket-hall-2.jpeg","photos/basket-hall-3.jpeg"], description: "Многофункциональная арена (открыта в 2011) — домашняя площадка «Локомотива-Кубань», вмещает ~7,5 тыс. зрителей." },
+  { name: "Прогулочная зона рядом с Баскет-холлом", x: 48.10, y: 15.90, photos: ["photos/sport-city-park-1.jpeg","photos/sport-city-park-2.jpeg"], description: "Аллеи «Города спорта» вокруг арены: лавочки, газоны, вечерняя подсветка." },
+  { name: "ТЦ «Красная площадь»", x: 48.78, y: 22.69, photos: ["photos/red-square-mall-1.jpeg","photos/red-square-mall-2.jpeg"], description: "Крупный ТРЦ на севере города: магазины, кафе, кинотеатр, парковки." },
+  { name: "Памятник Александру Покрышкину", x: 45.24, y: 23.51, photos: ["photos/pokryshkin-1.jpeg","photos/pokryshkin-2.jpeg"], description: "Монумент трижды Герою Советского Союза А. И. Покрышкину на северной стороне ул. Красной." },
+  { name: "Парк «Чистяковская роща»", x: 53.26, y: 51.22, photos: ["photos/chistyakovskaya-1.jpeg","photos/chistyakovskaya-2.jpeg","photos/chistyakovskaya-3.jpeg"], description: "Один из старейших парков города: тенистые аллеи, детские зоны и аттракционы." },
+  { name: "Ботанический сад", x: 23.10, y: 53.94, photos: ["photos/bot-garden-1.jpeg","photos/bot-garden-2.jpeg"], description: "Учебный ботанический сад с коллекциями растений и теплицами." },
+  { name: "Кинотеатр «Аврора»", x: 47.08, y: 53.19, photos: ["photos/avrora-1.jpeg","photos/avrora-2.jpeg"], description: "Знаковый объект советского модернизма на ул. Красной (1967)." },
+  { name: "ТЦ «Галерея»", x: 44.29, y: 61.01, photos: ["photos/gallery-krasnodar-1.jpeg","photos/gallery-krasnodar-2.jpeg"], description: "Современный ТРЦ в центре: атриум, фудкорт, сетевые магазины." },
+  { name: "Главная площадь с фонтаном", x: 44.29, y: 66.58, photos: ["photos/theatre-square-fountain-1.jpeg","photos/theatre-square-fountain-2.jpeg","photos/theatre-square-fountain-3.jpeg"], description: "Театральная площадь с большим светомузыкальным плоскостным фонтаном." },
+  { name: "Сквер им. Жукова", x: 43.48, y: 72.15, photos: ["photos/zhukov-square-1.jpeg","photos/zhukov-square-2.jpeg"], description: "Сквер с часовней Александра Невского, фонтаном и памятником Г. К. Жукову." },
+  { name: "Сквер Дружбы", x: 39.81, y: 74.18, photos: ["photos/druzhby-1.jpeg","photos/druzhby-2.jpeg"], description: "Сквер Дружбы народов: аллеи, клумбы, фонтанные чаши и детские зоны." },
+  { name: "Городской парк", x: 42.50, y: 81.05, photos: ["photos/gorky-park-1.jpeg","photos/gorky-park-2.jpeg"], description: "Городской сад (им. Горького): пруд, аттракционы и каскад фонтанов." },
+  { name: "Парк им. 30-летия Победы", x: 34.74, y: 74.87, photos: ["photos/30-let-pobedy-1.jpeg","photos/30-let-pobedy-2.jpeg"], description: "Парк на полуострове у Кубани с музейной экспозицией военной техники." },
+  { name: "Стадион «Краснодар»", x: 68.34, y: 58.83, photos: ["photos/krasnodar-stadium-1.jpeg","photos/krasnodar-stadium-2.jpeg","photos/krasnodar-stadium-3.jpeg"], description: "Футбольная арена с каменной кольцевой колоннадой и медиа-чашей." },
+  { name: "Парк «Краснодар»", x: 70.11, y: 62.23, photos: ["photos/park-krasnodar-1.jpeg","photos/park-krasnodar-2.jpeg","photos/park-krasnodar-3.jpeg"], description: "Ландшафтный парк рядом со стадионом: террасы, амфитеатр, водные зеркала, японский сад." },
+  { name: "Солнечный остров", x: 81.39, y: 82.47, photos: ["photos/sunny-island-1.jpeg","photos/sunny-island-2.jpeg"], description: "Парк аттракционов и зоны отдыха у воды на берегах Кубани и Старой Кубани." }
+];
+
+
+const map = document.getElementById('map');
+const badge = document.getElementById('badge');
+const badgeName = badge.querySelector('.name');
+const slider = document.getElementById('slider');
+const slidesEl = slider.querySelector('.slides');
+const dotsEl = slider.querySelector('.dots');
+const prevBtn = slider.querySelector('.nav-prev');
+const nextBtn = slider.querySelector('.nav-next');
+const desc = document.getElementById('desc');
+
+let currentIndex = 0;   
+let currentPoi = null;  
+
+
+function renderDots(){
+  pois.forEach(p=>{
+    const d = document.createElement('button');
+    d.className = 'dot';
+    d.style.left = p.x + '%';
+    d.style.top  = p.y + '%';
+    d.type = 'button';
+    d.setAttribute('aria-label', p.name);
+
+    
+    d.addEventListener('mouseenter', ()=>showPoi(p));
+    d.addEventListener('focus',      ()=>showPoi(p));
+    d.addEventListener('click',      ()=>showPoi(p));
+
+    map.appendChild(d);
+  });
+}
+
+
+function showPoi(poi){
+  if(!poi) return;
+  currentPoi = poi;
+  currentIndex = 0;
+
+  
+  badge.classList.add('active');
+  badgeName.textContent = poi.name;
+
+  
+  renderSlider(poi.photos);
+  updateSlider();
+
+  
+  desc.textContent = poi.description || '';
+  desc.classList.add('active');
+}
+
+
+function renderSlider(photos){
+  slidesEl.innerHTML = '';
+  dotsEl.innerHTML = '';
+
+  photos.forEach((src, i)=>{
+    const s = document.createElement('div');
+    s.className = 'slide';
+    const img = document.createElement('img');
+    img.alt = currentPoi?.name ? `Фото: ${currentPoi.name}` : 'Фото';
+    img.src = src;
+    s.appendChild(img);
+    slidesEl.appendChild(s);
+
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.addEventListener('click', ()=>{ currentIndex = i; updateSlider(); });
+    dotsEl.appendChild(dot);
+  });
+
+  slider.classList.toggle('active', photos.length>0);
+}
+
+
+function updateSlider(){
+  const slideCount = slidesEl.children.length;
+  if(slideCount===0) return;
+
+  slidesEl.style.transform = `translateX(-${currentIndex * 100}%)`;
+
+  
+  [...dotsEl.children].forEach((b,i)=>{
+    b.classList.toggle('active', i===currentIndex);
+  });
+
+  
+  prevBtn.onclick = ()=>{ currentIndex = (currentIndex-1+slideCount)%slideCount; updateSlider(); };
+  nextBtn.onclick = ()=>{ currentIndex = (currentIndex+1)%slideCount; updateSlider(); };
+}
+
+
+renderDots();
+</script>
+</body>
+</html>
